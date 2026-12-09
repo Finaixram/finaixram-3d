@@ -1,0 +1,84 @@
+name: Bake 3D Assets (public, free minutes)
+# One-off: renders CC0 Quaternius 3D animals (every move) and 3D backgrounds into images the story engine uses.
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "all | bg | cute | humans", default: "all" }
+permissions: { contents: write }
+jobs:
+  animals:
+    if: inputs.what == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { animal: [Cow, ShibaInu, Fox, Horse, Donkey, Stag, Husky, Deer, Alpaca, Bull, Wolf, Horse_White] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install bpy==4.2.0 pillow
+      - run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/Dustyluc123/goblo src && cd src && git sparse-checkout set client/assets/quaternius/ultimate-animated-animals
+      - run: python bake3d/bake.py src/client/assets/quaternius/ultimate-animated-animals/${{ matrix.animal }}.glb out/${{ matrix.animal }} || test -f out/${{ matrix.animal }}/meta.json
+      - run: python -c "import glob,os;from PIL import Image;[(Image.open(f).save(f[:-4]+'.webp',quality=88,method=4),os.remove(f)) for f in glob.glob('out/**/*.png',recursive=True)]"
+      - uses: actions/upload-artifact@v4
+        with: { name: "a3d-${{ matrix.animal }}", path: out/, retention-days: 5 }
+  humans:  # Kenney CC0 Mini Characters: idle, walk, sprint, jump, sit, crouch, nod yes, shake no, pick-up, fall down
+    if: inputs.what == 'all' || inputs.what == 'humans'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { include: [ { src: male-a, name: Boy }, { src: female-b, name: Girl }, { src: male-c, name: Boy2 }, { src: female-d, name: Girl2 }, { src: male-e, name: Boy3 }, { src: female-f, name: Girl3 } ] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install bpy==4.2.0 pillow
+      - run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/Dustyluc123/goblo src && cd src && git sparse-checkout set client/assets/kenney/mini-characters
+      - run: YAW_DEG=-135 python bake3d/bake.py src/client/assets/kenney/mini-characters/character-${{ matrix.src }}.glb out/${{ matrix.name }} || test -f out/${{ matrix.name }}/meta.json
+      - run: python -c "import glob,os;from PIL import Image;[(Image.open(f).save(f[:-4]+'.webp',quality=88,method=4),os.remove(f)) for f in glob.glob('out/**/*.png',recursive=True)]"
+      - uses: actions/upload-artifact@v4
+        with: { name: "a3d-${{ matrix.name }}", path: out/, retention-days: 5 }
+  cute:  # Vuena CC0 cute animals (cat, fox, owl): talking mouths, sit/sleep/call moves
+    if: inputs.what == 'all' || inputs.what == 'cute'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { include: [ { src: cat, name: Cat }, { src: fox, name: FoxCute }, { src: owl, name: Owl } ] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install bpy==4.2.0 pillow
+      - run: git clone -q --depth 1 https://github.com/Vuena/free-low-poly-animals-cc0 src
+      - run: YAW_DEG=-90 python bake3d/bake.py src/GLB/animal_${{ matrix.src }}.glb out/${{ matrix.name }} || test -f out/${{ matrix.name }}/meta.json
+      - run: python -c "import glob,os;from PIL import Image;[(Image.open(f).save(f[:-4]+'.webp',quality=88,method=4),os.remove(f)) for f in glob.glob('out/**/*.png',recursive=True)]"
+      - uses: actions/upload-artifact@v4
+        with: { name: "a3d-${{ matrix.name }}", path: out/, retention-days: 5 }
+  backgrounds:
+    if: inputs.what == 'all' || inputs.what == 'bg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { setting: [farm, jungle, pond, beach, snow, night, park], variant: [0, 1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install bpy==4.2.0 pillow
+      - run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/walterpalladino/godot-quaternius-ultimate-stylized-nature nature && cd nature && git sparse-checkout set --no-cone '/ultimate-stylized-nature/sources/FBX/'
+      - run: mkdir -p bg && (python bake3d/bg.py ${{ matrix.setting }} bg/${{ matrix.setting }}_${{ matrix.variant }}.png 64 ${{ matrix.variant }} || test -f bg/${{ matrix.setting }}_${{ matrix.variant }}.png)
+      - run: python -c "from PIL import Image;Image.open('bg/${{ matrix.setting }}_${{ matrix.variant }}.png').convert('RGB').save('bg/${{ matrix.setting }}_${{ matrix.variant }}.jpg',quality=92)" && rm bg/*.png
+      - uses: actions/upload-artifact@v4
+        with: { name: "bg3d-${{ matrix.setting }}-${{ matrix.variant }}", path: bg/, retention-days: 5 }
+  commit:
+    needs: [animals, humans, cute, backgrounds]
+    if: always() && (needs.backgrounds.result == 'success' || needs.cute.result == 'success' || needs.humans.result == 'success' || needs.animals.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "a3d-*", merge-multiple: true, path: assets3d/animals }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "bg3d-*", merge-multiple: true, path: assets3d/bg }
+      - run: |
+          git config user.name "bake-3d-bot"; git config user.email "actions@users.noreply.github.com"
+          git add assets3d && git commit -qm "Baked 3D assets (${{ inputs.what }})" && git pull --rebase && git push
