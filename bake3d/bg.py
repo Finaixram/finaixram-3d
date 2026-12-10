@@ -6,8 +6,8 @@ setting, out = args[0], args[1]; samples = int(args[2]) if len(args) > 2 else 24
 SRC = os.environ.get("NATURE_SRC", "nature/ultimate-stylized-nature/sources")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.samples = samples; sc.cycles.use_denoising = True
-sc.render.resolution_x, sc.render.resolution_y = 1280, 720
-sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Punchy"
+sc.render.resolution_x, sc.render.resolution_y = 1920, 1080  # sharper when the story camera zooms in
+sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
 sc.view_settings.exposure = {"snow": -1.4, "night": 0.5, "beach": -0.8}.get(setting, -0.7)
 R = random.Random(sum(map(ord, setting)) + 101 * variant)
 def mat(name, rgb, rough=0.9, emit=0.0):
@@ -110,8 +110,8 @@ sun.rotation_euler = (math.radians(55), math.radians(15), math.radians(35))
 sc.view_layers[0].use_pass_mist = True; w.mist_settings.start = 18; w.mist_settings.depth = 90; w.mist_settings.falloff = "QUADRATIC"
 sc.use_nodes = True; nt = sc.node_tree; rl = nt.nodes["Render Layers"]; comp = nt.nodes["Composite"]
 mx = nt.nodes.new("CompositorNodeMixRGB"); mx.inputs[2].default_value = {"night": (0.06, 0.08, 0.2, 1), "snow": (0.75, 0.84, 0.97, 1)}.get(setting, (0.62, 0.78, 0.96, 1))
-mul = nt.nodes.new("CompositorNodeMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = 0.32
+mul = nt.nodes.new("CompositorNodeMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = 0.16
 nt.links.new(rl.outputs["Mist"], mul.inputs[0]); nt.links.new(mul.outputs[0], mx.inputs[0])
-hs = nt.nodes.new("CompositorNodeHueSat"); hs.inputs["Saturation"].default_value = 1.4 if setting != "snow" else 1.15
+hs = nt.nodes.new("CompositorNodeHueSat"); hs.inputs["Saturation"].default_value = 1.22 if setting != "snow" else 1.05
 nt.links.new(rl.outputs["Image"], mx.inputs[1]); nt.links.new(mx.outputs[0], hs.inputs["Image"]); nt.links.new(hs.outputs["Image"], comp.inputs["Image"])
 sc.render.filepath = out; bpy.ops.render.render(write_still=True); os._exit(0)
